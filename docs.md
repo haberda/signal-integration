@@ -100,8 +100,19 @@ Authorized incoming messages emit `signal_messenger_rest_message_received`. Key 
 | `conversation_id`, `conversation_kind` | Reply destination and `direct`/`group` |
 | `timestamp`, `received_at` | Original milliseconds and HA receipt time |
 | `text`, `attachments`, `quote` | Message text and attachment/quote metadata |
+| `mentions` | People @mentioned in the message; an empty list when there are none |
 
 Each attachment entry has metadata only: `id`, `contentType`, `filename`, `size`, `width` and `height` when known, and `voice_note` (true for a recorded voice message) with signal-cli 0.14.8 or later. Incoming attachment files are not downloaded by this integration, and Assist does not handle voice messages. Sync echoes and typing/receipt events do not trigger message automations.
+
+Signal replaces each @mention in `text` with the placeholder character U+FFFC. The matching `mentions` entry has the `number` and `uuid` of the mentioned person (either may be null), and `start` and `length` as reported by the backend. To react only when the receiving account itself is mentioned, use this condition:
+
+```yaml
+conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.event.data.account in
+         trigger.event.data.mentions | map(attribute='number') | list }}
+```
 
 For exact-command replies alongside Assist, use prefix-based Assist activation and a separate command such as `/status`, or all-direct-messages mode with **Leave slash commands to automations** enabled. Otherwise, in all-direct-messages mode Assist consumes the command before an event is published, and enabling event publishing can produce two replies. The reply blueprint needs event permissions, not just Assist permissions.
 

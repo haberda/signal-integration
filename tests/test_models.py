@@ -65,6 +65,46 @@ def test_attachment_metadata_and_voice_note_flag():
     ]
 
 
+def test_mentions_identify_people_and_skip_malformed_entries():
+    raw = deepcopy(RAW)
+    data = raw["envelope"]["dataMessage"]
+    data["message"] = "\ufffc and \ufffc hello"
+    both = {
+        "name": "+12025550100",
+        "number": "+12025550100",
+        "uuid": "account-uuid",
+        "start": 0,
+        "length": 1,
+    }
+    data["mentions"] = [
+        both,
+        # The number is absent when the mentioned person hides it.
+        {"name": "other-uuid", "uuid": "other-uuid", "start": 6, "length": 1},
+        {"name": "nobody", "start": 0, "length": 1},
+        {**both, "start": "0"},
+        {**both, "length": 0},
+        "bad",
+    ]
+    msg = normalize_message(raw, "+12025550100")
+    expected = [
+        {"number": "+12025550100", "uuid": "account-uuid", "start": 0, "length": 1},
+        {"number": None, "uuid": "other-uuid", "start": 6, "length": 1},
+    ]
+    assert msg.mentions == expected
+    assert msg.payload()["mentions"] == expected
+    assert msg.payload()["schema_version"] == 1
+
+
+@pytest.mark.parametrize("value", [None, "bad", {}, []])
+def test_missing_or_malformed_mentions_keep_the_message(value):
+    assert normalize_message(RAW, "+12025550100").payload()["mentions"] == []
+    raw = deepcopy(RAW)
+    raw["envelope"]["dataMessage"]["mentions"] = value
+    msg = normalize_message(raw, "+12025550100")
+    assert msg.text == "status"
+    assert msg.mentions == []
+
+
 @pytest.mark.parametrize(
     "mutation",
     [

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `mentions` to incoming message events with the number, UUID and text position of each @mentioned person, so automations can tell who was mentioned. Existing event fields are unchanged.
+
 ## 0.6.2
 
 - Fix every send being reported as failed with "Send returned no message reference" although the message was delivered. Current signal-cli-rest-api releases answer `v2/send` with a list holding one object per recipient type; the client accepted only a single object. Both shapes are now accepted, and a response without any message reference remains an uncertain failure that is never retried.
