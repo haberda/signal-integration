@@ -1,7 +1,7 @@
 """Normalize incoming messages without exposing raw envelopes."""
 
 import base64
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 
@@ -50,6 +50,7 @@ class Message(IncomingEvent):
     text: str
     attachments: list[dict]
     quote: dict | None
+    mentions: list[dict] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -174,7 +175,36 @@ def normalize_message(raw: Any, account: str) -> Message | None:
             for k, v in quoted.items()
             if k in {"id", "author", "text"} and isinstance(v, (str, int))
         }
-    return Message(*context, text, safe_attachments, safe_quote)
+    return Message(
+        *context, text, safe_attachments, safe_quote, _mentions(data.get("mentions"))
+    )
+
+
+def _mentions(raw: Any) -> list[dict]:
+    """Keep who was mentioned and where; skip entries that identify nobody."""
+    if not isinstance(raw, list):
+        return []
+    mentions = []
+    for mention in raw[:50]:
+        if not isinstance(mention, dict):
+            continue
+        number, uuid = (
+            value if isinstance(value, str) and value else None
+            for value in (mention.get("number"), mention.get("uuid"))
+        )
+        start, length = mention.get("start"), mention.get("length")
+        if (
+            not (number or uuid)
+            or type(start) is not int
+            or type(length) is not int
+            or start < 0
+            or length <= 0
+        ):
+            continue
+        mentions.append(
+            {"number": number, "uuid": uuid, "start": start, "length": length}
+        )
+    return mentions
 
 
 def _context(envelope: dict, data: dict, account: str) -> tuple | None:
