@@ -16,6 +16,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
         "last_send": runtime.last_send_outcome,
         "pending_alerts": len(runtime.alert_tasks),
         "assist_enabled": runtime.assist.settings.get("enabled", False),
+        "assist_voice_messages": runtime.assist.voice_enabled,
         "assist_running_activation": runtime.assist.settings.get(
             "direct_mode", "prefix"
         ),

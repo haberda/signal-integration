@@ -18,6 +18,7 @@ Source lives in `custom_components/signal_messenger_rest/`:
 - `coordinator.py` and `__init__.py`: account runtime, dispatch, setup and teardown.
 - `config_flow.py`, `*_flow.py`, `addon.py`: configuration and account/group/device UI.
 - `assist.py`: authorization, activation, bounded processing and conversation context. `typing_indicator.py` and `receipts.py` provide best-effort feedback.
+- `voice.py`: voice message decoding and the pipeline's speech-to-text stage.
 - `services.py`, `alerts.py`, `attachments.py`: rich actions, acknowledgment waits and bounded attachment handling.
 - Entity platforms and `diagnostics.py`: user-facing entities and content-free operational information.
 

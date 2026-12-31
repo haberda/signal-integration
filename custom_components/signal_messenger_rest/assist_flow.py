@@ -153,6 +153,10 @@ class AssistFlowMixin:
                         "typing_indicator",
                         default=settings.get("typing_indicator", False),
                     ): BooleanSelector(),
+                    vol.Optional(
+                        "voice_messages",
+                        default=settings.get("voice_messages", False),
+                    ): BooleanSelector(),
                     vol.Required(
                         "publish_events", default=settings.get("publish_events", False)
                     ): BooleanSelector(),

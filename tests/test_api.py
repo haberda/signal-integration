@@ -1,5 +1,7 @@
 """Exercise the actual HTTP and WebSocket client against a local server."""
 
+from unittest.mock import patch
+
 import aiohttp
 import pytest
 from aiohttp import web
@@ -374,3 +376,35 @@ async def test_send_response_without_reference(aiohttp_server, body):
         client = SignalClient(session, str(server.make_url("/")))
         with pytest.raises(InvalidResponse, match="delivery is uncertain"):
             await client.send("+12025550100", ["group.test"], "hello")
+
+
+async def test_attachment_download_is_bounded(aiohttp_server):
+    seen = []
+
+    async def handler(request):
+        seen.append(request.raw_path)
+        name = request.match_info["name"]
+        if name == "denied":
+            return web.Response(status=401)
+        if name == "missing":
+            return web.Response(status=404, text="private detail")
+        return web.Response(body={"large": b"x" * 11, "empty": b""}.get(name, b"ok"))
+
+    app = web.Application()
+    app.router.add_get("/v1/attachments/{name}", handler)
+    server = await aiohttp_server(app)
+    async with aiohttp.ClientSession() as session:
+        client = SignalClient(session, str(server.make_url("/")))
+        with patch(
+            "custom_components.signal_messenger_rest.api.MAX_ATTACHMENT_BYTES", 10
+        ):
+            assert await client.attachment("../voice note.aac") == b"ok"
+            for name in ("large", "empty"):
+                with pytest.raises(InvalidResponse):
+                    await client.attachment(name)
+            with pytest.raises(InvalidAuth):
+                await client.attachment("denied")
+            with pytest.raises(SignalError) as caught:
+                await client.attachment("missing")
+    assert "private" not in str(caught.value)
+    assert seen[0] == "/v1/attachments/..%2Fvoice%20note.aac"

@@ -50,7 +50,13 @@ ASSIST_ENUMS = {
         "idle",
         "stopped",
     ],
-    "assist_last_error": ["none", "pipeline_failed", "reply_failed", "feedback_failed"],
+    "assist_last_error": [
+        "none",
+        "voice_failed",
+        "pipeline_failed",
+        "reply_failed",
+        "feedback_failed",
+    ],
 }
 
 

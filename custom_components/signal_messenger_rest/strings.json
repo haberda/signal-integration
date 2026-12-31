@@ -267,12 +267,14 @@
           "publish_events": "Also publish handled messages as events",
           "typing_indicator": "Show typing while Assist responds",
           "quote_context": "Include quoted text as Assist context",
-          "leave_slash_commands": "Leave slash commands to automations"
+          "leave_slash_commands": "Leave slash commands to automations",
+          "voice_messages": "Answer voice messages"
         },
         "data_description": {
           "typing_indicator": "Attempt to show a typing indicator in the conversation while Assist processes a request and sends its reply.",
           "quote_context": "Send up to 2,000 characters of the quoted message to the selected Assist agent, including its cloud provider if configured. Your new message still requires normal Assist authorization and activation.",
-          "leave_slash_commands": "In all-direct-messages mode, do not answer direct messages that start with “/”, such as /status, so message automations can handle them. The Assist prefix and /reset still go to Assist. Those messages fire message events only for senders allowed under Destinations and receiving."
+          "leave_slash_commands": "In all-direct-messages mode, do not answer direct messages that start with “/”, such as /status, so message automations can handle them. The Assist prefix and /reset still go to Assist. Those messages fire message events only for senders allowed under Destinations and receiving.",
+          "voice_messages": "In all-direct-messages mode, convert voice messages recorded in Signal to text with the selected pipeline’s speech-to-text, including its cloud provider if configured, and answer them like typed messages. Up to 2 minutes per message. Requires a json-rpc execution mode and signal-cli 0.14.8 or later; in the other modes, voice messages are not answered."
         }
       },
       "destination_name": {
@@ -387,6 +389,7 @@
         "name": "Assist last error",
         "state": {
           "none": "None",
+          "voice_failed": "Voice message failed",
           "pipeline_failed": "Pipeline failed",
           "reply_failed": "Reply failed",
           "feedback_failed": "Feedback failed"

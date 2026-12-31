@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 import aiohttp
 from yarl import URL
 
-from .const import MAX_RESPONSE_BYTES, MODES
+from .const import MAX_ATTACHMENT_BYTES, MAX_RESPONSE_BYTES, MODES
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -165,7 +165,7 @@ class SignalClient:
     def endpoint(self, path: str) -> str:
         return f"{self.url}/{path.lstrip('/')}"
 
-    async def request(
+    async def _fetch(
         self,
         method: str,
         path: str,
@@ -173,7 +173,8 @@ class SignalClient:
         data: dict | None = None,
         params: dict | None = None,
         request_timeout: int = 60,
-    ) -> Any:
+        limit: int = MAX_RESPONSE_BYTES,
+    ) -> bytes:
         """Bound response memory and never surface backend error bodies."""
         try:
             async with self.session.request(
@@ -193,18 +194,35 @@ class SignalClient:
                 body = bytearray()
                 async for chunk in response.content.iter_chunked(65536):
                     body.extend(chunk)
-                    if len(body) > MAX_RESPONSE_BYTES:
+                    if len(body) > limit:
                         raise InvalidResponse("API response exceeded the size limit")
-                if not body:
-                    return None
-                try:
-                    return json.loads(body)
-                except (ValueError, UnicodeError) as err:
-                    raise InvalidResponse("API returned invalid JSON") from err
+                return bytes(body)
         except (aiohttp.ClientError, TimeoutError) as err:
             raise CannotConnect(
                 "Cannot reach API; a send may already have succeeded"
             ) from err
+
+    async def request(self, method: str, path: str, **options: Any) -> Any:
+        """Return the decoded JSON body, or None when the response is empty."""
+        body = await self._fetch(method, path, **options)
+        if not body:
+            return None
+        try:
+            return json.loads(body)
+        except (ValueError, UnicodeError) as err:
+            raise InvalidResponse("API returned invalid JSON") from err
+
+    async def attachment(self, attachment_id: str) -> bytes:
+        """Download one received attachment that the backend has stored."""
+        body = await self._fetch(
+            "GET",
+            f"v1/attachments/{quote(attachment_id, safe='')}",
+            request_timeout=30,
+            limit=MAX_ATTACHMENT_BYTES,
+        )
+        if not body:
+            raise InvalidResponse("Attachment is empty")
+        return body
 
     async def discover(self) -> tuple[dict, list[str]]:
         about = await self.request("GET", "v1/about", request_timeout=15)

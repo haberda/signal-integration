@@ -1,4 +1,4 @@
-"""Bounded, opt-in Signal text conversations with an existing Assist pipeline."""
+"""Bounded, opt-in Signal conversations with an existing Assist pipeline."""
 
 import asyncio
 import json
@@ -8,8 +8,10 @@ from time import monotonic
 from homeassistant.core import Context
 from homeassistant.helpers import chat_session
 
+from .const import MAX_ATTACHMENT_BYTES, VOICE_MODES
 from .models import Message
 from .typing_indicator import typing_indicator
+from .voice import VOICE_TEXT, VoiceError, voice_text
 
 MAX_PENDING = 16
 MAX_SESSIONS = 64
@@ -23,6 +25,7 @@ FEEDBACK_WINDOW = 60
 FEEDBACK_TEXT = {
     "busy": "Assist is busy and could not accept this request. It was not executed. Please try again shortly.",
     "oversized": "This Assist request is too long. Keep it within 4,000 characters after the prefix and send it again. It was not executed.",
+    "voice_oversized": VOICE_TEXT["too_long"],
     "expired": "This Assist request waited too long and expired before processing. It was not executed. Please send it again if still needed.",
 }
 
@@ -175,6 +178,36 @@ class SignalAssist:
         self.feedback_times = deque()
         self.feedback_suppressed = 0
 
+    @property
+    def voice_enabled(self):
+        """A recording cannot carry the prefix, so it needs all-direct-messages mode.
+
+        Polling would have to download every attachment, also from strangers,
+        before it returns any message. Only the streaming modes are supported.
+        """
+        return bool(
+            self.settings.get("enabled", False)
+            and self.settings.get("voice_messages", False)
+            and self.settings.get("direct_mode", "prefix") == "all"
+            and self.coordinator.client.mode in VOICE_MODES
+        )
+
+    def voice_note(self, message):
+        """Return the recorded voice message Assist may answer, if there is one."""
+        if (
+            not self.voice_enabled
+            or message.conversation_kind != "direct"
+            or message.text.strip()
+            or len(message.attachments) != 1
+        ):
+            return None
+        attachment = message.attachments[0]
+        if attachment.get("voice_note") is not True or not isinstance(
+            attachment.get("id"), str
+        ):
+            return None
+        return attachment
+
     def handle(self, message):
         """Return whether this message belongs exclusively to Assist by default."""
         if (
@@ -189,7 +222,8 @@ class SignalAssist:
         ):
             return False
         text = message.text.strip()
-        if not text:
+        voice = None if text else self.voice_note(message)
+        if not text and voice is None:
             return False
         prefix = self.settings.get("prefix", "/assist")
         # Phone keyboards capitalize and wrap; require whitespace after the prefix.
@@ -221,6 +255,11 @@ class SignalAssist:
         if len(text) > MAX_INPUT:
             self._reject(message, "oversized")
             return True
+        if voice is not None:
+            size = voice.get("size")
+            if isinstance(size, int) and size > MAX_ATTACHMENT_BYTES:
+                self._reject(message, "voice_oversized")
+                return True
         if self.queue.full():
             self._reject(message, "busy")
             return True
@@ -357,6 +396,7 @@ class SignalAssist:
 
     async def _process(self, message, text):
         generation = self.session_generation
+        voice = None if text else self.voice_note(message)
         key = (message.conversation_id, message.sender)
         session = self.sessions.pop(key, None)
         conversation_id = None
@@ -367,7 +407,7 @@ class SignalAssist:
         try:
             if text == "/reset":
                 reply = "Started a new Assist conversation."
-            elif not text:
+            elif not text and voice is None:
                 reply = "Send a command after the Assist prefix. Use /reset to start a new conversation."
             else:
                 try:
@@ -382,6 +422,16 @@ class SignalAssist:
                         # A pending HA follow-up can otherwise override the newly
                         # selected engine with the previous conversation's agent.
                         conversation_id = None
+                    if voice is not None:
+                        text = await voice_text(
+                            self.coordinator.hass,
+                            self.coordinator.client,
+                            voice["id"],
+                            pipeline_id,
+                            conversation_id,
+                        )
+                        if len(text) > MAX_INPUT:
+                            raise VoiceError("too_long")
                     async with asyncio.timeout(RUN_TIMEOUT):
                         reply, conversation_id = await run_text(
                             self.coordinator.hass,
@@ -392,6 +442,14 @@ class SignalAssist:
                             conversation_id,
                             on_route=self.last_route.update,
                         )
+                except VoiceError as err:
+                    # Nothing reached the agent, so its conversation is unchanged.
+                    self.failed += 1
+                    self.last_error = "voice_failed"
+                    self._updated()
+                    if session and generation == self.session_generation:
+                        self.sessions[key] = session
+                    reply = VOICE_TEXT[err.reason]
                 except Exception:
                     # Pipeline exceptions can contain prompts, names or provider
                     # credentials. Never log or echo their contents.

@@ -3,7 +3,9 @@
   "name": "Signal Messenger REST",
   "after_dependencies": [
     "assist_pipeline",
-    "hassio"
+    "ffmpeg",
+    "hassio",
+    "stt"
   ],
   "codeowners": [
     "@haberda"

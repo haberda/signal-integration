@@ -68,7 +68,7 @@ First configure an assistant in Home Assistant, then:
 3. Choose **Require the command prefix** or **All direct text messages**. Groups always require the prefix. Capitalization does not matter, and the command can follow on a new line.
 4. Send `/assist turn on the kitchen lights`.
 
-Assist handles text only. Allowed senders can use the selected agent's capabilities and exposed entities; Signal identities are not mapped to individual Home Assistant users.
+Assist handles text and, when enabled, [voice messages](#voice-messages). Allowed senders can use the selected agent's capabilities and exposed entities; Signal identities are not mapped to individual Home Assistant users.
 
 Context is separate per account, chat and sender, with a configurable idle timeout of 30–300 seconds. Send `/assist /reset` to start fresh, or `/reset` in all-direct-messages mode. This does not delete agent history.
 
@@ -79,6 +79,7 @@ Optional settings:
 | Leave slash commands to automations | In all-direct-messages mode, leaves direct messages starting with `/` (for example `/status`) to message automations. The Assist prefix and `/reset` still reach Assist; event permissions still apply |
 | Show typing while Assist responds | Displays best-effort progress in Signal |
 | Include quoted text as Assist context | Sends up to 2,000 characters of quoted text to the selected agent/provider, including a cloud provider if configured |
+| Answer voice messages | In all-direct-messages mode, converts recorded voice messages to text and answers them like typed messages; see [Voice messages](#voice-messages) |
 | Also publish handled messages as events | Allows message automations to also handle Assist requests; leave off to avoid duplicate responses |
 
 Quotes are labeled as reference text, but interpretation depends on the agent. They do not bypass permissions or prefix requirements.
@@ -87,7 +88,18 @@ Use **Assist pipelines by destination** to override the default pipeline for a s
 
 Use **Assist troubleshooting** to inspect the pipeline, agent, activation mode, connections and last error, or clear conversation references. The pipeline's **Prefer handling commands locally** setting controls whether Home Assistant can answer commands before the selected agent.
 
-Requests are limited to 4,000 characters, with one active request and 16 queued requests per account. Queued requests expire after 60 seconds; active pipeline runs also have a 60-second timeout. Busy, oversized and expired requests receive rate-limited explanatory replies. Reloading clears pending work and context references.
+Requests are limited to 4,000 characters, with one active request and 16 queued requests per account. Queued requests expire after 60 seconds; active pipeline runs also have a 60-second timeout, and converting a voice message has its own. Busy, oversized and expired requests receive rate-limited explanatory replies. Reloading clears pending work and context references.
+
+### Voice messages
+
+**Answer voice messages** is off by default. It needs all-direct-messages mode, because a recording cannot carry the prefix; voice messages in groups are never answered. It also needs the `json-rpc` or `json-rpc-native` execution mode; in `normal` and `native` mode the setting has no effect. The selected pipeline must have a speech-to-text engine.
+
+The integration downloads the recording from the Signal API, converts it with Home Assistant's FFmpeg and sends the audio to the pipeline's speech-to-text engine, which can be a cloud service. The resulting text is handled like a typed message in the same conversation. Permissions, quoted context and event publishing work as for text.
+
+- Speech is recognized in the pipeline's speech-to-text language. Use **Assist pipelines by destination** for people who speak another language.
+- A recording can be up to 2 minutes and 10 MiB. If it is too long, cannot be converted or contains no recognizable speech, Assist replies with the reason and does nothing else.
+- Only recordings made with Signal's voice message button are used, not other audio files. This requires signal-cli 0.14.8 or later.
+- The integration does not keep the audio, but the Signal API stores received attachments itself. If the API is configured not to, voice messages cannot be read.
 
 ## Receiving and automations
 
@@ -102,7 +114,7 @@ Authorized incoming messages emit `signal_messenger_rest_message_received`. Key 
 | `text`, `attachments`, `quote` | Message text and attachment/quote metadata |
 | `mentions` | People @mentioned in the message; an empty list when there are none |
 
-Each attachment entry has metadata only: `id`, `contentType`, `filename`, `size`, `width` and `height` when known, and `voice_note` (true for a recorded voice message) with signal-cli 0.14.8 or later. Incoming attachment files are not downloaded by this integration, and Assist does not handle voice messages. Sync echoes and typing/receipt events do not trigger message automations.
+Each attachment entry has metadata only: `id`, `contentType`, `filename`, `size`, `width` and `height` when known, and `voice_note` (true for a recorded voice message) with signal-cli 0.14.8 or later. Incoming attachment files are not downloaded by this integration, except voice messages that Assist answers. Sync echoes and typing/receipt events do not trigger message automations.
 
 Signal replaces each @mention in `text` with the placeholder character U+FFFC. The matching `mentions` entry has the `number` and `uuid` of the mentioned person (either may be null), and `start` and `length` as reported by the backend. Positions count UTF-16 code units, so an emoji earlier in the text can shift them relative to template string positions. Mentioned people may be outside your allowed senders. To react only when the receiving account itself is mentioned, use this condition, which also covers accounts without a phone number:
 
