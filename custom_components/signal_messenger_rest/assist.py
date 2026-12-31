@@ -397,6 +397,7 @@ class SignalAssist:
     async def _process(self, message, text):
         generation = self.session_generation
         voice = None if text else self.voice_note(message)
+        heard = None
         key = (message.conversation_id, message.sender)
         session = self.sessions.pop(key, None)
         conversation_id = None
@@ -432,6 +433,7 @@ class SignalAssist:
                         )
                         if len(text) > MAX_INPUT:
                             raise VoiceError("too_long")
+                        heard = " ".join(text.split())
                     async with asyncio.timeout(RUN_TIMEOUT):
                         reply, conversation_id = await run_text(
                             self.coordinator.hass,
@@ -465,6 +467,9 @@ class SignalAssist:
                         self.sessions[key] = (conversation_id, monotonic(), signature)
                     if len(self.sessions) > MAX_SESSIONS:
                         self.sessions.popitem(last=False)
+            if heard is not None:
+                # Also after a failure: an action may have run on misheard words.
+                reply = f'Heard: "{heard}"\n\n{reply}'
             fields = {}
             if message.conversation_kind == "group":
                 fields = {

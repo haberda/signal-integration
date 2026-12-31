@@ -58,7 +58,11 @@ async def test_voice_message_is_answered_like_text(runtime, hass):  # noqa: F811
         ("turn it on", None),
         ("and off", "conv-1"),
     ]
-    assert runtime.send_message.await_args_list[0].args == (["alice"], "Done.")
+    # Only the reply to the recording repeats what was heard.
+    assert [call.args for call in runtime.send_message.await_args_list] == [
+        (["alice"], 'Heard: "turn it on"\n\nDone.'),
+        (["alice"], "Done."),
+    ]
     assert runtime.assist.completed == 2
     assert not events
 
@@ -89,6 +93,31 @@ async def test_other_attachments_and_modes_are_left_alone(
     with patch(VOICE_TARGET, new_callable=AsyncMock) as voice:
         assert not runtime.assist.handle(message)
         voice.assert_not_awaited()
+
+
+async def test_failed_pipeline_still_shows_what_was_heard(runtime, hass, caplog):  # noqa: F811
+    from custom_components.signal_messenger_rest.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+
+    runtime.assist.settings = SETTINGS
+    with (
+        patch(
+            VOICE_TARGET, new_callable=AsyncMock, return_value="unlock\nthe  garage"
+        ) as voice,
+        patch(TARGET, new_callable=AsyncMock, side_effect=RuntimeError("private")),
+    ):
+        runtime.assist.handle(VOICE)
+        await drain(runtime)
+    voice.assert_awaited_once()
+    reply = runtime.send_message.await_args.args[1]
+    assert reply.startswith('Heard: "unlock the garage"\n\nAssist could not complete')
+    assert "private" not in reply
+    assert runtime.assist.last_error == "pipeline_failed"
+    assert "garage" not in caplog.text
+    assert "garage" not in str(
+        await async_get_config_entry_diagnostics(hass, runtime.entry)
+    )
 
 
 @pytest.mark.parametrize("reason", list(VOICE_TEXT))

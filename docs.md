@@ -96,6 +96,7 @@ Requests are limited to 4,000 characters, with one active request and 16 queued 
 
 The integration downloads the recording from the Signal API, converts it with Home Assistant's FFmpeg and sends the audio to the pipeline's speech-to-text engine, which can be a cloud service. The resulting text is handled like a typed message in the same conversation. Permissions, quoted context and event publishing work as for text.
 
+- Replies start with what was understood, for example `Heard: "turn on the kitchen lights"`, also when Assist then fails. Assist does not wait for confirmation, so a misheard command may already have run.
 - Speech is recognized in the pipeline's speech-to-text language. Use **Assist pipelines by destination** for people who speak another language.
 - A recording can be up to 2 minutes and 10 MiB. If it is too long, cannot be converted or contains no recognizable speech, Assist replies with the reason and does nothing else.
 - Only recordings made with Signal's voice message button are used, not other audio files. This requires signal-cli 0.14.8 or later.
