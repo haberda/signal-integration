@@ -57,19 +57,35 @@ def _set_agent_only(run):
 
     Releases up to 2026.9 keep it on the run; 2026.10 moved it to the run's
     stage processor. Setting it in the wrong place is silently ignored.
+    From 2027.1 the processor resets it when it prepares intent recognition,
+    so set it again after that step.
     """
     for holder in (getattr(run, "_processor", None), run):
         if hasattr(holder, "_intent_agent_only"):
             holder._intent_agent_only = True
+            prepare = getattr(holder, "prepare_recognize_intent", None)
+            if callable(prepare):
+                holder.prepare_recognize_intent = _keep_agent_only(holder, prepare)
             return True
     return False
+
+
+def _keep_agent_only(holder, prepare):
+    """Set the agent-only flag again once intent recognition is prepared."""
+
+    def prepare_agent_only(*args, **kwargs):
+        result = prepare(*args, **kwargs)
+        holder._intent_agent_only = True
+        return result
+
+    return prepare_agent_only
 
 
 async def run_text(hass, pipeline_id, text, conversation_id=None, *, on_route=None):
     """Run only intent processing, using the selected pipeline's agent/language."""
     if "assist_pipeline" not in hass.config.components:
         raise AssistError("Assist pipeline is not loaded")
-    from homeassistant.components.assist_pipeline.pipeline import (
+    from homeassistant.components.assist_pipeline import (
         PipelineEventType,
         PipelineInput,
         PipelineRun,

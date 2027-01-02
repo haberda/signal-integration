@@ -4,6 +4,7 @@
 
 - Add an opt-in Assist setting, **Answer voice messages**: in all-direct-messages mode, recorded Signal voice messages are converted to text with the selected pipeline's speech-to-text engine and answered like typed messages. Replies start with what was heard. Recordings are limited to 2 minutes; recordings that cannot be used get an explanatory reply and are never executed. Requires a `json-rpc` execution mode and signal-cli 0.14.8+.
 - Add `voice_failed` to the states of the Assist last error entity.
+- Fix Assist on Home Assistant 2027.1: every message got "Assist could not complete this request" because the pipeline classes are no longer importable from `assist_pipeline.pipeline`. They are now imported from the `assist_pipeline` package, which works on all supported releases. With local handling disabled, the pipeline's internal routing flag is also set again after 2027.1 resets it, so sentence triggers still cannot answer instead of the selected agent.
 
 ## 0.6.4
 

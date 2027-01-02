@@ -309,10 +309,8 @@ def describe_pipeline(hass, pipeline_id):
     """Names are shown only in the configuration UI, never diagnostics."""
     if not pipeline_id or "assist_pipeline" not in hass.config.components:
         return "Unavailable", "Unavailable", "Unknown"
-    from homeassistant.components.assist_pipeline.pipeline import (
-        PipelineError,
-        async_get_pipeline,
-    )
+    from homeassistant.components.assist_pipeline.error import PipelineError
+    from homeassistant.components.assist_pipeline.pipeline import async_get_pipeline
 
     try:
         pipeline = async_get_pipeline(hass, pipeline_id)
