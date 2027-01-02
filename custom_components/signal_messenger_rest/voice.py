@@ -96,7 +96,7 @@ async def decode(hass, data):
 async def transcribe(hass, pipeline_id, audio, conversation_id=None):
     """Run only the speech-to-text stage of the selected pipeline."""
     from homeassistant.components import stt
-    from homeassistant.components.assist_pipeline.pipeline import (
+    from homeassistant.components.assist_pipeline import (
         AudioSettings,
         PipelineEventType,
         PipelineInput,
